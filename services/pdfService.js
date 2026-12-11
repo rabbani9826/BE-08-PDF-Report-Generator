@@ -10,42 +10,34 @@ const __filename = fileURLToPath(
     import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export async function generateBookstorePDF() {
-
+export async function generateBookstorePDF(fileName) {
     let browser;
 
     try {
-        // Get SQL report data
         const report = getBookstoreReport();
-
-        // Generate HTML
         const html = generateReportHTML(report);
 
-        // Create reports directory
-        const reportsDir = path.join(__dirname, "../reports");
+        // Use Render PDF directory or local reports folder
+        const reportsDir = process.env.PDF_DIR ?
+            path.resolve(process.env.PDF_DIR) :
+            path.join(__dirname, "../reports");
 
         await fs.mkdir(reportsDir, { recursive: true });
 
-        const pdfPath = path.join(
-            reportsDir,
-            "bookstore-report.pdf"
-        );
+        // Unique PDF filename for each job
+        const safeFileName = fileName || "bookstore-report.pdf";
+        const pdfPath = path.join(reportsDir, safeFileName);
 
-        // Launch Chromium
         browser = await chromium.launch({
             headless: true
         });
 
-        const page = await browser.newPage({
-            format: "A4"
-        });
+        const page = await browser.newPage();
 
-        // Load HTML
         await page.setContent(html, {
             waitUntil: "load"
         });
 
-        // Generate PDF
         await page.pdf({
             path: pdfPath,
             format: "A4",
@@ -61,7 +53,7 @@ export async function generateBookstorePDF() {
         return {
             success: true,
             filePath: pdfPath,
-            fileName: "bookstore-report.pdf",
+            fileName: safeFileName,
             totalBooks: report.summary.total_books
         };
 

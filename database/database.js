@@ -1,13 +1,19 @@
 import Database from "better-sqlite3";
 import path from "path";
+import fs from "fs";
 import { fileURLToPath } from "url";
 
 const __filename = fileURLToPath(
     import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Database location
-const dbPath = path.join(__dirname, "books.db");
+// Use Render environment variable or local database
+const dbPath = process.env.DB_PATH ?
+    path.resolve(process.env.DB_PATH) :
+    path.join(__dirname, "books.db");
+
+// Ensure database directory exists
+fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 
 // Connect to SQLite
 const db = new Database(dbPath);
@@ -32,5 +38,6 @@ db.exec(`
 `);
 
 console.log("SQLite database connected successfully.");
+console.log("Database location:", dbPath);
 
 export default db;
