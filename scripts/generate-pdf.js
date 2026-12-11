@@ -1,25 +1,70 @@
-import { generateBookstorePDF } from "../services/pdfService.js";
-import db from "../database/database.js";
+import { chromium } from "playwright";
+import fs from "fs/promises";
+import path from "path";
+import { fileURLToPath } from "url";
 
-try {
-    console.log("\nStarting PDF generation...\n");
+import { getBookstoreReport } from "./reportService.js";
+import { generateReportHTML } from "../templates/reportTemplate.js";
 
-    const result = await generateBookstorePDF();
+const __filename = fileURLToPath(
+    import.meta.url);
+const __dirname = path.dirname(__filename);
 
-    console.log("================================");
-    console.log("PDF GENERATION SUCCESSFUL");
-    console.log("================================");
+export async function generateBookstorePDF(
+    fileName = "bookstore-report.pdf"
+) {
+    let browser;
 
-    console.log("File:", result.fileName);
-    console.log("Total books:", result.totalBooks);
-    console.log("Location:", result.filePath);
+    try {
+        const report = getBookstoreReport();
+        const html = generateReportHTML(report);
 
-    console.log("\nPDF report created successfully!");
+        const reportsDir = path.join(__dirname, "../reports");
 
-} catch (error) {
-    console.error("PDF generation failed:", error.message);
-    process.exitCode = 1;
+        await fs.mkdir(reportsDir, { recursive: true });
 
-} finally {
-    db.close();
+        // Only allow a simple PDF filename
+        if (
+            typeof fileName !== "string" ||
+            !/^[a-zA-Z0-9_-]+\.pdf$/.test(fileName)
+        ) {
+            throw new Error("Invalid PDF filename.");
+        }
+
+        const pdfPath = path.join(reportsDir, fileName);
+
+        browser = await chromium.launch({
+            headless: true
+        });
+
+        const page = await browser.newPage();
+
+        await page.setContent(html, {
+            waitUntil: "load"
+        });
+
+        await page.pdf({
+            path: pdfPath,
+            format: "A4",
+            printBackground: true,
+            margin: {
+                top: "18mm",
+                bottom: "18mm",
+                left: "18mm",
+                right: "18mm"
+            }
+        });
+
+        return {
+            success: true,
+            filePath: pdfPath,
+            fileName,
+            totalBooks: report.summary.total_books
+        };
+
+    } finally {
+        if (browser) {
+            await browser.close();
+        }
+    }
 }
